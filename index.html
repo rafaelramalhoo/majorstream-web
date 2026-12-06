@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#141618">
+<title>MajorStream Web</title>
+<style>
+:root{--bg:#141618;--panel:#1e2124;--line:#2c3034;--ink:#eef1ef;--dim:#9aa3a8;--go:#2fd27a;--warn:#ffb020;--air:#ff3b3b;--acc:#ff8a1f}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+body{padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.wrap{max-width:560px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+h1{font-size:22px;margin:0;letter-spacing:-.01em}h1 b{color:var(--acc)}
+.pill{font-size:13px;font-weight:700;padding:5px 12px;border-radius:99px;background:var(--line);color:var(--dim);white-space:nowrap}
+.pill.on{background:var(--air);color:#fff;animation:pulse 1.6s infinite}.pill.ok{background:var(--go);color:#062}
+@keyframes pulse{50%{opacity:.6}}
+.tabs{display:grid;grid-template-columns:1fr 1fr;background:var(--panel);border-radius:14px;padding:4px;margin-bottom:16px}
+.tabs button{border:0;background:none;color:var(--dim);font:600 16px inherit;padding:10px;border-radius:10px;min-height:44px}
+.tabs button.sel{background:var(--line);color:var(--ink)}
+.card{background:var(--panel);border-radius:16px;padding:16px;margin-bottom:14px}
+label{display:block;font-size:13px;color:var(--dim);margin:0 0 6px}
+select,input{width:100%;font:16px inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 12px;min-height:44px;-webkit-appearance:none;appearance:none}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-top:12px}
+.big{width:100%;border:0;border-radius:16px;font:700 19px inherit;padding:18px;min-height:60px;background:var(--acc);color:#1a0d00}
+.big.stop{background:var(--air);color:#fff}
+.btn{border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 15px inherit;border-radius:12px;padding:10px 14px;min-height:44px}
+.btn.on{background:var(--warn);color:#201400;border-color:var(--warn)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.btns .btn{flex:1 1 120px}
+canvas{display:block;width:100%;height:64px;border-radius:10px;background:#0c0d0e}
+.meta{display:flex;justify-content:space-between;font-size:13px;color:var(--dim);margin-top:8px;gap:8px;flex-wrap:wrap}
+.link{font:600 15px ui-monospace,Menlo,monospace;word-break:break-all;background:var(--bg);border-radius:10px;padding:12px;margin:6px 0 0}
+.code{font:800 34px ui-monospace,Menlo,monospace;letter-spacing:.12em;text-align:center;margin:4px 0}
+.msg{font-size:14px;color:var(--dim);margin:10px 0 0}.msg.err{color:#ff7a7a}
+.n{font-size:40px;font-weight:800;line-height:1}
+ul{margin:8px 0 0;padding-left:18px;color:var(--dim);font-size:14px}li{margin:4px 0}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1><b>Major</b>Stream Web</h1><span id="pill" class="pill">Parado</span></header>
+
+<div class="tabs"><button id="tabTx" class="sel">Transmitir</button><button id="tabRx">Ouvir</button></div>
+
+<!-- TRANSMITIR -->
+<section id="tx">
+  <div class="card">
+    <label for="dev">Entrada de áudio (interface)</label>
+    <select id="dev"><option value="">Padrão do iPhone (toque em Iniciar para listar)</option></select>
+    <div class="row">
+      <div><label for="q">Qualidade</label>
+        <select id="q"><option value="128">128 kbps</option><option value="192">192 kbps</option><option value="256">256 kbps</option><option value="320" selected>320 kbps</option><option value="510">510 kbps (máx.)</option></select></div>
+      <div><label for="ch">Canais</label>
+        <select id="ch"><option value="2" selected>Estéreo</option><option value="1">Mono</option></select></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <canvas id="meter"></canvas>
+    <div class="meta"><span>L / R</span><span id="fmt">—</span></div>
+    <div class="btns"><button id="mute" class="btn" disabled>Mutar</button><button id="newRoom" class="btn">Nova sala</button></div>
+  </div>
+
+  <button id="go" class="big">Iniciar transmissão</button>
+  <p id="txMsg" class="msg"></p>
+
+  <div id="share" class="card" style="margin-top:14px" hidden>
+    <div style="display:flex;justify-content:space-between;align-items:end;gap:12px">
+      <div><label>Código da sala</label><div id="roomCode" class="code"></div></div>
+      <div style="text-align:right"><label>Ouvintes</label><div id="count" class="n">0</div></div>
+    </div>
+    <label style="margin-top:10px">Link para os ouvintes</label>
+    <div id="link" class="link"></div>
+    <div class="btns"><button id="copy" class="btn">Copiar link</button><button id="send" class="btn">Compartilhar</button></div>
+  </div>
+
+  <div class="card">
+    <label>Para não cair</label>
+    <ul>
+      <li>Deixe o Safari aberto na frente, com a tela ligada. Se bloquear a tela ou trocar de app, o iOS corta o microfone.</li>
+      <li>Ligue a interface antes de tocar em Iniciar. Se trocar de entrada no meio, a transmissão continua.</li>
+      <li>Use Wi‑Fi ou 4G/5G bom. 320 kbps já é qualidade alta.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- OUVIR -->
+<section id="rx" hidden>
+  <div class="card">
+    <label for="rc">Código da sala</label>
+    <input id="rc" autocapitalize="characters" autocomplete="off" maxlength="6" placeholder="Ex.: K7Q2MZ">
+  </div>
+  <button id="listen" class="big">Ouvir transmissão</button>
+  <p id="rxMsg" class="msg"></p>
+  <div id="rxCard" class="card" style="margin-top:14px" hidden>
+    <label>Recebendo</label>
+    <div id="rxInfo" style="font-size:20px;font-weight:700">—</div>
+    <div id="rxStats" class="meta"></div>
+    <div class="btns"><button id="tap" class="btn on" hidden>Tocar para ativar o som</button><button id="leave" class="btn">Sair</button></div>
+  </div>
+  <audio id="player" playsinline autoplay></audio>
+</section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const PREFIX='majorstream-v1-';
+const CHARS='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const newCode=()=>Array.from({length:6},()=>CHARS[Math.floor(Math.random()*CHARS.length)]).join('');
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const pill=(t,c)=>{$('pill').textContent=t;$('pill').className='pill'+(c?' '+c:'')};
+const msg=(el,t,err)=>{$(el).textContent=t||'';$(el).className='msg'+(err?' err':'')};
+
+/* Opus: estéreo + bitrate alto + sem DTX */
+function tune(sdp,kbps){
+  const m=sdp.match(/a=rtpmap:(\d+) opus\/48000\/2/i);if(!m)return sdp;
+  const pt=m[1],keys=/^(stereo|sprop-stereo|maxaveragebitrate|maxplaybackrate|useinbandfec|usedtx|cbr)=/;
+  const extra=`stereo=1;sprop-stereo=1;maxaveragebitrate=${kbps*1000};maxplaybackrate=48000;useinbandfec=1;usedtx=0`;
+  const re=new RegExp(`a=fmtp:${pt} (.*)`);
+  if(re.test(sdp))return sdp.replace(re,(l,p)=>`a=fmtp:${pt} `+p.split(';').map(x=>x.trim()).filter(x=>x&&!keys.test(x)).concat(extra).join(';'));
+  return sdp.replace(m[0],m[0]+`\r\na=fmtp:${pt} ${extra}`);
+}
+
+/* ---------- abas ---------- */
+const params=new URLSearchParams(location.search);
+const urlRoom=(params.get('sala')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);
+function tab(rx){$('tx').hidden=rx;$('rx').hidden=!rx;$('tabTx').classList.toggle('sel',!rx);$('tabRx').classList.toggle('sel',rx)}
+$('tabTx').onclick=()=>tab(false);$('tabRx').onclick=()=>tab(true);
+if(urlRoom){tab(true);$('rc').value=urlRoom}
+
+/* ---------- TRANSMITIR ---------- */
+let room=store.get('ms-room');if(!room){room=newCode();store.set('ms-room',room)}
+let peer=null,stream=null,live=false,muted=false,wl=null,actx=null,raf=0;
+const L=new Map();
+const kbps=()=>+$('q').value;
+const stereo=()=>$('ch').value==='2';
+const shareUrl=()=>location.origin+location.pathname+'?sala='+room;
+
+async function listDevices(){
+  const sel=$('dev'),cur=sel.value||store.get('ms-dev')||'';
+  const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput');
+  sel.innerHTML='';
+  ds.forEach((d,i)=>{const o=document.createElement('option');o.value=d.deviceId;o.textContent=d.label||('Entrada '+(i+1));sel.appendChild(o)});
+  if(ds.some(d=>d.deviceId===cur))sel.value=cur;
+}
+
+async function openInput(){
+  const a={echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:{ideal:stereo()?2:1},sampleRate:{ideal:48000},sampleSize:{ideal:24},latency:{ideal:0}};
+  const id=$('dev').value;if(id)a.deviceId={exact:id};
+  const s=await navigator.mediaDevices.getUserMedia({audio:a});
+  const t=s.getAudioTracks()[0];t.enabled=!muted;
+  t.onended=()=>{if(live&&document.visibilityState==='visible')openInput().catch(()=>{})};
+  const old=stream;stream=s;
+  L.forEach(x=>{const pc=x.call&&x.call.peerConnection;if(!pc)return;const snd=pc.getSenders().find(r=>r.track&&r.track.kind==='audio');if(snd)snd.replaceTrack(t).catch(()=>{})});
+  if(old)old.getTracks().forEach(x=>x.stop());
+  const st=t.getSettings?t.getSettings():{};
+  $('fmt').textContent=`${st.sampleRate?Math.round(st.sampleRate/100)/10+' kHz':'48 kHz'} · ${(st.channelCount||1)>1?'estéreo':'mono'}`;
+  meter();
+}
+
+function meter(){
+  cancelAnimationFrame(raf);
+  if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
+  if(actx.state==='suspended')actx.resume();
+  const src=actx.createMediaStreamSource(stream),sp=actx.createChannelSplitter(2);
+  const aL=actx.createAnalyser(),aR=actx.createAnalyser(),z=actx.createGain();z.gain.value=0;
+  aL.fftSize=aR.fftSize=1024;
+  const ch=(stream.getAudioTracks()[0].getSettings().channelCount)||1;
+  if(ch>1){src.connect(sp);sp.connect(aL,0);sp.connect(aR,1)}else{src.connect(aL);src.connect(aR)}
+  aL.connect(z);aR.connect(z);z.connect(actx.destination);
+  const cv=$('meter'),g=cv.getContext('2d'),buf=new Float32Array(1024),hold=[-60,-60],peak=[0,0];
+  const lv=an=>{an.getFloatTimeDomainData(buf);let m=0;for(const v of buf)m=Math.max(m,Math.abs(v));return m>0?20*Math.log10(m):-60};
+  const draw=()=>{
+    const W=cv.clientWidth*devicePixelRatio,H=cv.clientHeight*devicePixelRatio;
+    if(cv.width!==W)cv.width=W;if(cv.height!==H)cv.height=H;
+    g.clearRect(0,0,W,H);
+    [aL,aR].forEach((an,i)=>{
+      const db=Math.max(-60,lv(an));hold[i]=Math.max(db,hold[i]-0.6);
+      if(db>-1)peak[i]=60;else if(peak[i]>0)peak[i]--;
+      const y=i?H/2+2:4,h=H/2-6,w=W*(db+60)/60;
+      const gr=g.createLinearGradient(0,0,W,0);gr.addColorStop(0,'#2fd27a');gr.addColorStop(.75,'#2fd27a');gr.addColorStop(.9,'#ffb020');gr.addColorStop(1,'#ff3b3b');
+      g.fillStyle=gr;g.fillRect(0,y,w,h);
+      g.fillStyle=peak[i]?'#ff3b3b':'#eef1ef';g.fillRect(W*(hold[i]+60)/60-2,y,3,h);
+    });
+    raf=requestAnimationFrame(draw);
+  };
+  draw();
+}
+
+function applyBitrate(pc){
+  pc.getSenders().forEach(s=>{if(!s.track)return;const p=s.getParameters();if(!p.encodings||!p.encodings.length)p.encodings=[{}];
+    p.encodings[0].maxBitrate=kbps()*1000;p.encodings[0].priority='high';p.encodings[0].networkPriority='high';
+    s.setParameters(p).catch(()=>{p.encodings=[{maxBitrate:kbps()*1000}];s.setParameters(p).catch(()=>{})})});
+}
+const info=()=>({t:'info',kbps:kbps(),stereo:stereo(),muted});
+const count=()=>{$('count').textContent=L.size};
+
+function drop(id){const x=L.get(id);if(!x)return;L.delete(id);try{x.call&&x.call.close()}catch(e){}try{x.conn.close()}catch(e){}count()}
+
+function addListener(conn){
+  drop(conn.peer);
+  const call=peer.call(conn.peer,stream,{sdpTransform:s=>tune(s,kbps())});
+  L.set(conn.peer,{conn,call});count();
+  call.on('close',()=>drop(conn.peer));call.on('error',()=>drop(conn.peer));
+  const pc=call.peerConnection;
+  if(pc)pc.addEventListener('connectionstatechange',()=>{
+    if(pc.connectionState==='connected')applyBitrate(pc);
+    if(pc.connectionState==='failed'||pc.connectionState==='closed')drop(conn.peer);
+  });
+  try{conn.send(info())}catch(e){}
+}
+const broadcast=()=>L.forEach(x=>{try{x.conn.send(info())}catch(e){}});
+
+function startPeer(){
+  peer=new Peer(PREFIX+room,{debug:1});
+  peer.on('open',()=>{pill('AO VIVO','on');msg('txMsg','Transmitindo. Mande o link abaixo para quem vai ouvir.');showShare()});
+  peer.on('connection',conn=>{conn.on('open',()=>addListener(conn));conn.on('close',()=>drop(conn.peer))});
+  peer.on('disconnected',()=>{if(live){pill('Reconectando','');setTimeout(()=>{try{if(live&&peer&&!peer.destroyed)peer.reconnect()}catch(e){}},1500)}});
+  peer.on('error',e=>{
+    if(!live)return;
+    if(e.type==='unavailable-id'){msg('txMsg','A sala ainda está presa da sessão anterior. Tentando de novo em 5 s…');peer.destroy();setTimeout(()=>{if(live)startPeer()},5000)}
+    else if(['network','server-error','socket-error','socket-closed'].includes(e.type)){pill('Reconectando','');msg('txMsg','Sem conexão com o servidor. Tentando de novo…',true)}
+  });
+}
+
+function showShare(){$('share').hidden=false;$('roomCode').textContent=room;$('link').textContent=shareUrl();count()}
+
+async function wake(){try{if('wakeLock'in navigator&&live)wl=await navigator.wakeLock.request('screen')}catch(e){}}
+
+async function start(){
+  $('go').disabled=true;msg('txMsg','Abrindo a entrada de áudio…');
+  try{
+    if(!navigator.mediaDevices||!window.RTCPeerConnection)throw new Error('Este navegador não suporta. Use o Safari atualizado, num endereço https.');
+    if(typeof Peer==='undefined')throw new Error('Não carregou o módulo de conexão. Verifique a internet e recarregue.');
+    await openInput();await listDevices();
+    const t=stream.getAudioTracks()[0].getSettings();if(t.deviceId&&t.deviceId!==$('dev').value){$('dev').value=t.deviceId}
+    live=true;startPeer();wake();
+    $('go').textContent='Encerrar transmissão';$('go').classList.add('stop');$('mute').disabled=false;
+  }catch(e){msg('txMsg',e.name==='NotAllowedError'?'Permissão do microfone negada. Em Ajustes > Safari > Microfone, escolha Perguntar ou Permitir.':(e.message||String(e)),true);pill('Parado','')}
+  $('go').disabled=false;
+}
+function stop(){
+  live=false;[...L.keys()].forEach(drop);
+  if(peer){peer.destroy();peer=null}
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+  cancelAnimationFrame(raf);if(actx){actx.close();actx=null}
+  if(wl){wl.release().catch(()=>{});wl=null}
+  $('go').textContent='Iniciar transmissão';$('go').classList.remove('stop');$('mute').disabled=true;
+  $('share').hidden=true;pill('Parado','');msg('txMsg','Transmissão encerrada.');
+}
+$('go').onclick=()=>live?stop():start();
+$('mute').onclick=()=>{muted=!muted;if(stream)stream.getAudioTracks().forEach(t=>t.enabled=!muted);$('mute').textContent=muted?'Mudo — tocar para voltar':'Mutar';$('mute').classList.toggle('on',muted);broadcast()};
+$('dev').onchange=()=>{store.set('ms-dev',$('dev').value);if(live)openInput().catch(e=>msg('txMsg','Não abriu essa entrada: '+e.message,true))};
+$('ch').onchange=$('dev').onchange;
+$('q').onchange=()=>{L.forEach(x=>x.call&&x.call.peerConnection&&applyBitrate(x.call.peerConnection));broadcast()};
+$('newRoom').onclick=()=>{if(live){msg('txMsg','Encerre a transmissão antes de trocar de sala.',true);return}room=newCode();store.set('ms-room',room);msg('txMsg','Sala nova: '+room+'. O link antigo deixou de valer.')};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(shareUrl());$('copy').textContent='Copiado ✓'}catch(e){$('copy').textContent='Segure o link e copie'}setTimeout(()=>$('copy').textContent='Copiar link',2000)};
+$('send').onclick=()=>{if(navigator.share)navigator.share({title:'MajorStream',text:'Ouça a transmissão ao vivo:',url:shareUrl()}).catch(()=>{});else $('copy').onclick()};
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState!=='visible'||!live)return;
+  wake();if(actx&&actx.state!=='running')actx.resume();
+  const t=stream&&stream.getAudioTracks()[0];
+  if(!t||t.readyState==='ended'||t.muted){msg('txMsg','O iOS pausou o microfone em segundo plano. Reabrindo a entrada…');openInput().then(()=>msg('txMsg','Entrada reaberta. Transmitindo.')).catch(e=>msg('txMsg','Toque em Encerrar e Iniciar de novo. ('+e.message+')',true))}
+});
+navigator.mediaDevices&&navigator.mediaDevices.addEventListener&&navigator.mediaDevices.addEventListener('devicechange',()=>{if(live)listDevices().catch(()=>{})});
+
+/* ---------- OUVIR ---------- */
+let lp=null,lconn=null,lcall=null,retryT=0,statT=0,listening=false,lroom='';
+const player=$('player');
+function retry(){clearTimeout(retryT);if(!listening)return;retryT=setTimeout(()=>{if(!listening)return;if(!lp||lp.destroyed){startListen();return}if(lp.disconnected){try{lp.reconnect()}catch(e){}return}connectHost()},3000)}
+function connectHost(){
+  try{lconn&&lconn.close()}catch(e){}
+  lconn=lp.connect(PREFIX+lroom,{reliable:true});
+  lconn.on('data',d=>{if(d&&d.t==='info')$('rxInfo').textContent=d.muted?'Transmissor no mudo':`${d.kbps} kbps · ${d.stereo?'estéreo':'mono'}`});
+  lconn.on('close',lost);lconn.on('error',lost);
+}
+function lost(){if(!listening)return;pill('Aguardando','');msg('rxMsg','Transmissão parou ou caiu. Tentando reconectar…');retry()}
+function stats(pc){
+  clearInterval(statT);let last=null;
+  statT=setInterval(async()=>{
+    if(!pc||pc.connectionState==='closed'){clearInterval(statT);return}
+    let br='',buf='',rtt='';
+    (await pc.getStats()).forEach(r=>{
+      if(r.type==='inbound-rtp'&&r.kind==='audio'){
+        if(last)br=Math.round((r.bytesReceived-last.b)*8/(r.timestamp-last.t))+' kbps';
+        last={b:r.bytesReceived,t:r.timestamp};
+        if(r.jitterBufferEmittedCount)buf='buffer '+Math.round(1000*r.jitterBufferDelay/r.jitterBufferEmittedCount)+' ms';
+      }
+      if(r.type==='candidate-pair'&&r.nominated&&r.currentRoundTripTime!=null)rtt='rede '+Math.round(r.currentRoundTripTime*1000)+' ms';
+    });
+    $('rxStats').textContent=[br,buf,rtt].filter(Boolean).join(' · ');
+  },2000);
+}
+function playNow(){player.play().then(()=>{$('tap').hidden=true}).catch(()=>{$('tap').hidden=false})}
+function startListen(){
+  lp=new Peer({debug:1});
+  lp.on('open',connectHost);
+  lp.on('call',c=>{
+    try{lcall&&lcall.close()}catch(e){}
+    lcall=c;c.answer(undefined,{sdpTransform:s=>tune(s,510)});
+    c.on('stream',s=>{
+      player.srcObject=s;playNow();
+      const pc=c.peerConnection;
+      if(pc){pc.getReceivers().forEach(r=>{try{r.jitterBufferTarget=0}catch(e){}try{r.playoutDelayHint=0}catch(e){}});stats(pc)}
+      pill('Ouvindo','ok');msg('rxMsg','Conectado na sala '+lroom+'.');$('rxCard').hidden=false;
+    });
+    c.on('close',lost);c.on('error',lost);
+  });
+  lp.on('error',e=>{if(!listening)return;
+    if(e.type==='peer-unavailable'){pill('Aguardando','');msg('rxMsg','A sala '+lroom+' ainda não está no ar. Fico tentando sozinho…')}
+    else msg('rxMsg','Problema de conexão ('+e.type+'). Tentando de novo…',true);
+    retry()});
+  lp.on('disconnected',()=>{if(listening)retry()});
+}
+$('listen').onclick=()=>{
+  lroom=$('rc').value.toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(lroom.length!==6){msg('rxMsg','Digite o código de 6 letras/números da sala.',true);return}
+  if(typeof Peer==='undefined'){msg('rxMsg','Não carregou o módulo de conexão. Verifique a internet e recarregue.',true);return}
+  leave(true);listening=true;
+  player.muted=false;player.play().catch(()=>{}); /* libera o áudio no iOS com o toque */
+  pill('Conectando','');msg('rxMsg','Conectando…');startListen();
+  $('listen').hidden=true;
+};
+$('tap').onclick=playNow;
+function leave(silent){
+  listening=false;clearTimeout(retryT);clearInterval(statT);
+  try{lcall&&lcall.close()}catch(e){}try{lconn&&lconn.close()}catch(e){}if(lp){lp.destroy();lp=null}
+  player.srcObject=null;$('rxCard').hidden=true;$('listen').hidden=false;
+  if(!silent){pill('Parado','');msg('rxMsg','Você saiu da transmissão.')}
+}
+$('leave').onclick=()=>leave(false);
+}
+</script>
+</body>
+</html>
