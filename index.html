@@ -122,10 +122,12 @@ function tune(sdp,kbps){
 }
 
 /* ---------- VU (pico com retorno lento, peak hold e clip) ---------- */
-function analysers(ctx,src,channels){
+function analysers(ctx,src){
+  /* força 2 canais: estéreo fica estéreo, mono vai igual para L e R */
+  const up=ctx.createGain();up.channelCount=2;up.channelCountMode='explicit';up.channelInterpretation='speakers';
   const sp=ctx.createChannelSplitter(2),aL=ctx.createAnalyser(),aR=ctx.createAnalyser(),z=ctx.createGain();
   aL.fftSize=aR.fftSize=1024;z.gain.value=0;
-  if(channels>1){src.connect(sp);sp.connect(aL,0);sp.connect(aR,1)}else{src.connect(aL);src.connect(aR)}
+  src.connect(up);up.connect(sp);sp.connect(aL,0);sp.connect(aR,1);
   aL.connect(z);aR.connect(z);z.connect(ctx.destination);
   const buf=new Float32Array(1024);
   const lv=an=>{an.getFloatTimeDomainData(buf);let m=0;for(let i=0;i<buf.length;i++){const v=Math.abs(buf[i]);if(v>m)m=v}return m>1e-6?Math.max(-60,20*Math.log10(m)):-60};
@@ -174,7 +176,7 @@ $('tabTx').onclick=()=>tab(false);$('tabRx').onclick=()=>tab(true);
 if(listenerMode){tab(true);$('tabs').hidden=true}
 
 /* ---------- TRANSMITIR ---------- */
-let peer=null,stream=null,live=false,muted=false,wl=null,actx=null,stopVU=null,readTx=null,lvT=0;
+let realCh=1,peer=null,stream=null,live=false,muted=false,wl=null,actx=null,stopVU=null,readTx=null,lvT=0;
 const L=new Map();
 const kbps=()=>+$('q').value;
 const stereo=()=>$('ch').value==='2';
@@ -198,10 +200,13 @@ async function openInput(){
   L.forEach(x=>{const pc=x.call&&x.call.peerConnection;if(!pc)return;const snd=pc.getSenders().find(r=>r.track&&r.track.kind==='audio');if(snd)snd.replaceTrack(t).catch(()=>{})});
   if(old)old.getTracks().forEach(x=>x.stop());
   const st=t.getSettings?t.getSettings():{};
-  $('fmt').textContent=`${st.sampleRate?Math.round(st.sampleRate/100)/10+' kHz':'48 kHz'} · ${(st.channelCount||1)>1?'estéreo':'mono'}`;
+  realCh=st.channelCount||1;
+  $('fmt').textContent=`${st.sampleRate?Math.round(st.sampleRate/100)/10+' kHz':'48 kHz'} · ${realCh>1?'estéreo':'mono'}`;
+  if(stereo()&&realCh<2)msg('txMsg',`A entrada "${st.label||t.label||'selecionada'}" está entregando só 1 canal (mono). Para estéreo, escolha a interface na lista de entrada.`,true);
+  if(L.size)broadcast();
   if(!actx)actx=new AC({latencyHint:'interactive'});
   if(actx.state==='suspended')actx.resume();
-  readTx=analysers(actx,actx.createMediaStreamSource(s),st.channelCount||1);
+  readTx=analysers(actx,actx.createMediaStreamSource(s));
   if(!stopVU)stopVU=makeVU($('vuTx'),()=>{
     const v=readTx?readTx():null;
     const now=performance.now();
@@ -215,7 +220,7 @@ function applyBitrate(pc){
     p.encodings[0].maxBitrate=kbps()*1000;p.encodings[0].priority='high';p.encodings[0].networkPriority='high';
     s.setParameters(p).catch(()=>{p.encodings=[{maxBitrate:kbps()*1000}];s.setParameters(p).catch(()=>{})})});
 }
-const info=()=>({t:'info',kbps:kbps(),stereo:stereo(),muted});
+const info=()=>({t:'info',kbps:kbps(),stereo:stereo()&&realCh>1,muted});
 const count=()=>{$('count').textContent=L.size};
 function drop(id){const x=L.get(id);if(!x)return;L.delete(id);try{x.call&&x.call.close()}catch(e){}try{x.conn.close()}catch(e){}count()}
 
@@ -334,7 +339,7 @@ function startListen(){
     lcall=c;c.answer(undefined,{sdpTransform:s=>tune(s,510)});
     c.on('stream',s=>{
       player.srcObject=s;playNow();
-      try{if(ractx){useRemote=false;silentSince=0;readRx=analysers(ractx,ractx.createMediaStreamSource(s),2)}}catch(e){readRx=null}
+      try{if(ractx){useRemote=false;silentSince=0;readRx=analysers(ractx,ractx.createMediaStreamSource(s))}}catch(e){readRx=null}
       const pc=c.peerConnection;
       if(pc){pc.getReceivers().forEach(r=>{try{r.jitterBufferTarget=0}catch(e){}try{r.playoutDelayHint=0}catch(e){}});stats(pc)}
       pill('Ouvindo','ok');msg('rxMsg','Conectado na transmissão.');$('rxCard').hidden=false;
